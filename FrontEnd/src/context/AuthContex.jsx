@@ -16,7 +16,14 @@ function getStoredUser() {
   }
 }
 
-const initialState = { user: getStoredUser() };
+const initialState = {
+  user: getStoredUser(),
+  message: {
+    type: null,
+    text: "",
+  },
+  isLoading: false,
+};
 
 function authReducer(state, action) {
   switch (action.type) {
@@ -30,6 +37,16 @@ function authReducer(state, action) {
       const updatedUser = { ...state.user, ...action.payload };
       localStorage.setItem("user", JSON.stringify(updatedUser));
       return { ...state, user: updatedUser };
+    case "setMessage":
+      return {
+        ...state,
+        message: { type: action.payload.type, text: action.payload.text },
+      };
+    case "isLoading":
+      return { ...state, isLoading: action.payload };
+
+    case "clearMessage":
+      return { ...state, message: { type: null, text: "" } };
     default:
       return state;
   }

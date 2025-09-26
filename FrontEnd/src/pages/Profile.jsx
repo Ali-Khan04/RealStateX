@@ -7,9 +7,15 @@ import ConfirmModal from "../Components/confirmationModal";
 export default function Profile() {
   const { state, dispatch } = useAuth();
   const fileRef = useRef(null);
-  const [imageError, setImageError] = useState(false);
-  const [imageLoaded, setImageLoaded] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
+  const [ui, setUi] = useState({
+    imageError: false,
+    imageLoaded: false,
+    isEditing: false,
+    isUploadingAvatar: false,
+    isDeleteModalOpen: false,
+    isDeleting: false,
+    deleteProfileError: null,
+  });
   const [formData, setFormData] = useState({
     username: state.user?.username || "",
     email: state.user?.email || "",
@@ -17,17 +23,9 @@ export default function Profile() {
     bio: state.user?.bio || "",
     avatar: state.user?.avatar || "",
   });
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteProfileError, setDeleteProfileError] = useState(null);
 
-  const handleImageError = () => {
-    setImageError(true);
-  };
-
-  const handleImageLoad = () => {
-    setImageLoaded(true);
+  const handleUi = (newUi) => {
+    setUi((prevState) => ({ ...prevState, ...newUi }));
   };
 
   const handleInputChange = (e) => {
@@ -55,16 +53,28 @@ export default function Profile() {
           credentials: "include",
         }
       );
-
-      if (response.ok) {
-        const data = await response.json();
+      const data = await response.json();
+      if (response.ok && data.success) {
         dispatch({ type: "UPDATE_USER", payload: data.user });
-
-        setIsEditing(false);
+        dispatch({
+          type: "setMessage",
+          payload: { type: "success", text: "User info Updated!" },
+        });
+        handleUi({ isEditing: false });
       } else {
-        console.error("Failed to update profile");
+        dispatch({
+          type: "setMessage",
+          payload: {
+            type: "error",
+            text: data.message || "Failed to update profile",
+          },
+        });
       }
     } catch (error) {
+      dispatch({
+        type: "setMessage",
+        payload: { type: "error", text: "Network Error , Try Refreshing!" },
+      });
       console.error("Error updating profile:", error);
     }
   };
@@ -77,7 +87,7 @@ export default function Profile() {
       bio: state.user?.bio || "",
       avatar: state.user?.avatar || "",
     });
-    setIsEditing(false);
+    handleUi({ isEditing: false });
   };
 
   const handleAvatarChange = async (e) => {
@@ -85,22 +95,41 @@ export default function Profile() {
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert("File size too large. Please choose a file under 2MB.");
+      dispatch({
+        type: "setMessage",
+        payload: {
+          type: "error",
+          text: "File size too large. Please choose a file under 2MB.",
+        },
+      });
       return;
     }
 
     if (!file.type.startsWith("image/")) {
-      alert("Please select a valid image file.");
+      dispatch({
+        type: "setMessage",
+        payload: {
+          type: "error",
+          text: "Please select a valid image file.",
+        },
+      });
       return;
     }
 
     if (!state.user?._id) {
+      dispatch({
+        type: "setMessage",
+        payload: {
+          type: "error",
+          text: "User session error. Please try logging in again.",
+        },
+      });
       console.error("User ID not found");
-      alert("User session error. Please try logging in again.");
       return;
     }
 
-    setIsUploadingAvatar(true);
+    handleUi({ isUploadingAvatar: true });
+
     const uploadAvatar = async (base64Image) => {
       try {
         const response = await fetch(
@@ -112,26 +141,36 @@ export default function Profile() {
             credentials: "include",
           }
         );
-
-        if (response.ok) {
-          const data = await response.json();
+        const data = await response.json();
+        if (response.ok && data.success) {
           setFormData((prev) => ({ ...prev, avatar: base64Image }));
           dispatch({
             type: "UPDATE_USER",
             payload: { ...state.user, avatar: base64Image },
           });
-          setImageError(false);
-          setImageLoaded(false);
+          handleUi({ imageError: false, imageLoaded: false });
         } else {
-          const errorData = await response.json();
-          console.error("Upload failed:", errorData);
-          alert("Failed to update avatar. Please try again.");
+          console.error("Upload failed:", data);
+          dispatch({
+            type: "setMessage",
+            payload: {
+              type: "error",
+              text:
+                data.message || "Failed to update avatar. Please try again.",
+            },
+          });
         }
       } catch (err) {
         console.error("Upload failed", err);
-        alert("Network error. Please check your connection and try again.");
+        dispatch({
+          type: "setMessage",
+          payload: {
+            type: "error",
+            text: "Network error. Please check your connection and try again.",
+          },
+        });
       } finally {
-        setIsUploadingAvatar(false);
+        handleUi({ isUploadingAvatar: false });
       }
     };
 
@@ -152,19 +191,24 @@ export default function Profile() {
 
     img.onerror = () => {
       console.error("Failed to load image for compression");
-      alert("Failed to process the image. Please try again.");
-      setIsUploadingAvatar(false);
+      dispatch({
+        type: "setMessage",
+        payload: {
+          type: "error",
+          text: "Failed to process the image. Please try again.",
+        },
+      });
+      handleUi({ isUploadingAvatar: false });
     };
 
     img.src = URL.createObjectURL(file);
   };
 
-  const displayAvatar = formData.avatar || state.user.avatar;
+  const displayAvatar = formData.avatar || state.user?.avatar;
+
   const handleDeleteProfile = async () => {
     try {
-      setIsDeleting(true);
-      setDeleteProfileError(null);
-
+      handleUi({ isDeleting: true, deleteProfileError: null });
       const res = await fetch(
         `http://localhost:3000/profile/delete/${state.user._id}`,
         {
@@ -179,13 +223,17 @@ export default function Profile() {
         dispatch({ type: "LOGOUT" });
         window.location.href = "/";
       } else {
-        setDeleteProfileError(data.message || "Failed to delete account.");
+        handleUi({
+          deleteProfileError: data.message || "Failed to delete account.",
+        });
       }
     } catch (error) {
       console.error("Error deleting profile:", error);
-      setDeleteProfileError("Network error. Please try again later.");
+      handleUi({
+        deleteProfileError: "Network error. Please try again later.",
+      });
     } finally {
-      setIsDeleting(false);
+      handleUi({ isDeleting: false });
     }
   };
 
@@ -204,22 +252,22 @@ export default function Profile() {
                   hidden
                   accept="image/*"
                   onChange={handleAvatarChange}
-                  disabled={isUploadingAvatar}
+                  disabled={ui.isUploadingAvatar}
                 />
-                {!imageError && displayAvatar ? (
+                {!ui.imageError && displayAvatar ? (
                   <>
                     <img
                       src={displayAvatar}
                       alt="Profile"
                       className={`w-32 h-32 rounded-full object-cover border-4 border-white shadow-lg transition-opacity duration-200 ${
-                        imageLoaded ? "opacity-100" : "opacity-0"
+                        ui.imageLoaded ? "opacity-100" : "opacity-0"
                       }`}
-                      onError={handleImageError}
-                      onLoad={handleImageLoad}
+                      onError={() => handleUi({ imageError: true })}
+                      onLoad={() => handleUi({ imageLoaded: true })}
                       referrerPolicy="no-referrer"
                       crossOrigin="anonymous"
                     />
-                    {!imageLoaded && (
+                    {!ui.imageLoaded && (
                       <div className="absolute inset-0 w-32 h-32 rounded-full bg-slate-400 animate-pulse border-4 border-white"></div>
                     )}
                   </>
@@ -230,24 +278,24 @@ export default function Profile() {
                 )}
                 <button
                   onClick={() => {
-                    if (!isUploadingAvatar) {
+                    if (!ui.isUploadingAvatar) {
                       fileRef.current.click();
                     }
                   }}
-                  disabled={isUploadingAvatar}
+                  disabled={ui.isUploadingAvatar}
                   className={`absolute bottom-2 right-2 ${
-                    isUploadingAvatar
+                    ui.isUploadingAvatar
                       ? "bg-slate-400 cursor-not-allowed"
                       : "bg-slate-600 hover:bg-slate-700 cursor-pointer"
                   } text-white p-2 rounded-full shadow-md transition-colors duration-200`}
                 >
                   <FaCamera
                     className={`text-sm ${
-                      isUploadingAvatar ? "animate-pulse" : ""
+                      ui.isUploadingAvatar ? "animate-pulse" : ""
                     }`}
                   />
                 </button>
-                {isUploadingAvatar && (
+                {ui.isUploadingAvatar && (
                   <div className="absolute -top-2 -right-2 bg-blue-500 text-white text-xs px-2 py-1 rounded-full">
                     Uploading...
                   </div>
@@ -257,14 +305,14 @@ export default function Profile() {
             <div className="flex items-center justify-between mb-8">
               <div>
                 <h1 className="text-3xl font-bold text-slate-800 mb-2">
-                  {state.user.username || "Name not set"}
+                  {state.user?.username || "Name not set"}
                 </h1>
                 <p className="text-slate-600">RealEstateX</p>
               </div>
 
-              {!isEditing && (
+              {!ui.isEditing && (
                 <button
-                  onClick={() => setIsEditing(true)}
+                  onClick={() => handleUi({ isEditing: true })}
                   className="flex items-center gap-2 bg-slate-600 hover:bg-slate-700 text-white px-4 py-2 rounded-lg transition-colors duration-200 cursor-pointer"
                 >
                   <FaEdit className="text-sm" />
@@ -278,7 +326,7 @@ export default function Profile() {
                   <label className="block text-slate-700 font-medium mb-2">
                     Full Name
                   </label>
-                  {isEditing ? (
+                  {ui.isEditing ? (
                     <input
                       type="text"
                       name="username"
@@ -289,7 +337,7 @@ export default function Profile() {
                     />
                   ) : (
                     <div className="p-3 bg-slate-100 rounded-lg text-slate-700">
-                      {state.user.username || "Not provided"}
+                      {state.user?.username || "Not provided"}
                     </div>
                   )}
                 </div>
@@ -302,7 +350,7 @@ export default function Profile() {
                       </span>
                     )}
                   </label>
-                  {isEditing ? (
+                  {ui.isEditing ? (
                     <input
                       type="email"
                       name="email"
@@ -336,7 +384,7 @@ export default function Profile() {
                   <label className="block text-slate-700 font-medium mb-2">
                     Phone Number
                   </label>
-                  {isEditing ? (
+                  {ui.isEditing ? (
                     <input
                       type="tel"
                       name="phone"
@@ -356,7 +404,7 @@ export default function Profile() {
                 <label className="block text-slate-700 font-medium mb-2">
                   Bio
                 </label>
-                {isEditing ? (
+                {ui.isEditing ? (
                   <textarea
                     name="bio"
                     value={formData.bio}
@@ -372,7 +420,7 @@ export default function Profile() {
                 )}
               </div>
 
-              {isEditing && (
+              {ui.isEditing && (
                 <div className="flex gap-4 pt-4">
                   <button
                     type="submit"
@@ -420,7 +468,7 @@ export default function Profile() {
               <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
                 <span className="text-red-500">Delete Account</span>
                 <button
-                  onClick={() => setIsDeleteModalOpen(true)}
+                  onClick={() => handleUi({ isDeleteModalOpen: true })}
                   className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors duration-200"
                 >
                   Delete
@@ -428,15 +476,15 @@ export default function Profile() {
               </div>
 
               <ConfirmModal
-                isOpen={isDeleteModalOpen}
+                isOpen={ui.isDeleteModalOpen}
                 title="Confirm Account Deletion"
                 message="Are you sure you want to delete your account? This action is permanent and cannot be undone."
                 confirmLabel="Delete"
                 cancelLabel="Cancel"
                 onConfirm={handleDeleteProfile}
-                onCancel={() => setIsDeleteModalOpen(false)}
-                isLoading={isDeleting}
-                errorMessage={deleteProfileError}
+                onCancel={() => handleUi({ isDeleteModalOpen: false })}
+                isLoading={ui.isDeleting}
+                errorMessage={ui.deleteProfileError}
               />
             </div>
           </div>
