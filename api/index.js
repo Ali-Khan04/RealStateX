@@ -6,6 +6,7 @@ import cors from "cors";
 import authRouter from "./routes/authRoute.js";
 import updateUserProfileRouter from "./routes/UpdateProfileRoute.js";
 import cookieParser from "cookie-parser";
+import listingRoutes from "./routes/listingRoute.js";
 
 dotenv.config();
 
@@ -26,6 +27,7 @@ app.use(cookieParser());
 //app.use("/test", testRouter);
 app.use("/auth", authRouter);
 app.use("/profile", updateUserProfileRouter);
+app.use("/listings", listingRoutes);
 
 // middlware for general error handleing
 app.use((err, req, res, next) => {
