@@ -1,36 +1,28 @@
-import User from "../models/userSchema.js";
-import mongoose from "mongoose";
-import { exceptionHandler } from "../utils/exceptionHandler.js";
+import {
+  findUserById,
+  updateUserAvatar,
+  updateUserProfile,
+  deleteUserById,
+} from "../utils/userService.js";
 
 export const updateAvatar = async (req, res) => {
   try {
     const { userId } = req.params;
     const { avatar } = req.body;
 
-    if (!userId) {
-      return next(exceptionHandler(400, "Id is required"));
-    }
+    const user = await findUserById(userId);
 
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return next(exceptionHandler(400, "inavlid Id format"));
-    }
-
-    if (!avatar || typeof avatar !== "string") {
-      return next(exceptionHandler(400, "inavlid image format"));
-    }
-
-    if (!avatar.startsWith("data:image/")) {
-      return next(exceptionHandler(400, "inavlid image format"));
-    }
-
-    const user = await User.findById(userId);
     if (!user) {
-      return next(exceptionHandler(404, "User not found"));
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
     }
 
-    user.avatar = avatar;
-    const savedUser = await user.save();
+    const savedUser = await updateUserAvatar(userId, avatar);
+
     res.status(200).json({
+      success: true,
       message: "Avatar updated successfully",
       avatarUrl: savedUser.avatar,
       user: {
@@ -38,62 +30,92 @@ export const updateAvatar = async (req, res) => {
         username: savedUser.username,
         email: savedUser.email,
         avatar: savedUser.avatar,
+        phone: savedUser.phone,
+        bio: savedUser.bio,
+        authProvider: savedUser.authProvider,
       },
     });
   } catch (err) {
     console.error("Avatar update error:", err);
 
     if (err.name === "ValidationError") {
-      return res
-        .status(400)
-        .json({ error: "Validation error: " + err.message });
+      return res.status(400).json({
+        success: false,
+        message: "Validation error: " + err.message,
+      });
     }
 
-    if (err.name === "CastError") {
-      return res.status(400).json({ error: "Invalid user ID" });
-    }
-
-    res.status(500).json({ error: "Server error occurred" });
+    res.status(500).json({
+      success: false,
+      message: "Server error occurred",
+      error: err.message,
+    });
   }
 };
+
 export const updateUser = async (req, res) => {
   try {
-    const user = await User.findById(req.params.userId);
+    const { userId } = req.params;
+    const updateData = req.validatedData;
 
-    if (!user) return res.status(404).json({ message: "User not found" });
+    const user = await findUserById(userId);
 
-    if (user.authProvider === "google" && req.body.email) {
-      delete req.body.email;
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
     }
 
-    const updatedUser = await User.findByIdAndUpdate(
-      req.params.userId,
-      { $set: req.body },
-      { new: true }
+    const updatedUser = await updateUserProfile(
+      userId,
+      updateData,
+      user.authProvider
     );
 
-    res.status(200).json({ user: updatedUser });
+    res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      user: {
+        _id: updatedUser._id,
+        username: updatedUser.username,
+        email: updatedUser.email,
+        avatar: updatedUser.avatar,
+        phone: updatedUser.phone,
+        bio: updatedUser.bio,
+        authProvider: updatedUser.authProvider,
+      },
+    });
   } catch (err) {
-    next(err);
+    console.error("Update user error:", err);
+
+    if (err.name === "ValidationError") {
+      return res.status(400).json({
+        success: false,
+        message: "Validation error: " + err.message,
+      });
+    }
+
+    res.status(500).json({
+      success: false,
+      message: "Server error occurred",
+      error: err.message,
+    });
   }
 };
-export const deleteProfile = async (req, res, next) => {
+
+export const deleteProfile = async (req, res) => {
   try {
-    if (req.userId !== req.params.userId) {
-      return next(
-        exceptionHandler(
-          401,
-          "Unauthorized: You can only delete your own account"
-        )
-      );
-    }
+    const { userId } = req.params;
 
-    const user = await User.findById(req.params.userId);
-    if (!user) {
-      return next(exceptionHandler(404, "User not found"));
-    }
+    const result = await deleteUserById(userId);
 
-    await User.findByIdAndDelete(req.params.userId);
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
 
     res.clearCookie("token", {
       httpOnly: true,
@@ -107,6 +129,11 @@ export const deleteProfile = async (req, res, next) => {
     });
   } catch (error) {
     console.error("Delete profile error:", error);
-    next(error);
+
+    res.status(500).json({
+      success: false,
+      message: "Server error occurred",
+      error: error.message,
+    });
   }
 };

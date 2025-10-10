@@ -4,12 +4,40 @@ import {
   updateUser,
   deleteProfile,
 } from "../controller/updateProfile.js";
-import { verifyToken } from "../utils/verifyToken.js";
+import { verifyToken } from "../middlewares/verifyToken.js";
+import {
+  validateUserId,
+  validateAvatar,
+  validateProfileUpdate,
+  checkUserOwnership,
+} from "../middlewares/validateProfile.js";
 
 const router = express.Router();
 
-router.post("/avatar/:userId", verifyToken, updateAvatar);
-router.put("/:userId", verifyToken, updateUser);
-router.delete("/delete/:userId", verifyToken, deleteProfile);
+router.post(
+  "/avatar/:userId",
+  verifyToken,
+  validateUserId,
+  checkUserOwnership,
+  validateAvatar,
+  updateAvatar
+);
+
+router.put(
+  "/:userId",
+  verifyToken,
+  validateUserId,
+  checkUserOwnership,
+  validateProfileUpdate,
+  updateUser
+);
+
+router.delete(
+  "/delete/:userId",
+  verifyToken,
+  validateUserId,
+  checkUserOwnership,
+  deleteProfile
+);
 
 export default router;

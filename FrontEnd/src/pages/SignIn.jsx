@@ -1,4 +1,3 @@
-import React, { useReducer } from "react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -8,8 +7,6 @@ export default function SignIn() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
-  const [successMessage, setSuccessMessage] = useState(null);
-  const [loading, setLoading] = useState(false);
 
   const handleFormData = (e) => {
     setFormData({ ...formData, [e.target.id]: e.target.value });
@@ -21,9 +18,7 @@ export default function SignIn() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
-    setSuccessMessage(null);
-
+    dispatch({ type: "isLoading", payload: true });
     try {
       const response = await fetch("http://localhost:3000/auth/signin", {
         method: "POST",
@@ -38,17 +33,27 @@ export default function SignIn() {
 
       if (response.ok && data.success) {
         dispatch({ type: "LOGIN", payload: data.user });
-        setSuccessMessage(true);
+        dispatch({
+          type: "setMessage",
+          payload: { type: "success", text: data.message || "User Signed In!" },
+        });
+
         navigate("/");
       } else {
-        setSuccessMessage(false);
+        dispatch({
+          type: "setMessage",
+          payload: { type: "error", text: data.message || "User Signed In!" },
+        });
         console.error("Login failed:", data.message);
       }
     } catch (err) {
       console.error("Network error:", err);
-      setSuccessMessage(false);
+      dispatch({
+        type: "setMessage",
+        payload: { type: "error", text: "Network Error , try refreshing!" },
+      });
     } finally {
-      setLoading(false);
+      dispatch({ type: "isLoading", payload: false });
     }
   };
 
@@ -66,8 +71,9 @@ export default function SignIn() {
           id="email"
           value={formData.email}
           onChange={handleFormData}
-          disabled={loading}
+          disabled={state.isLoading}
         />
+
         <div className="relative">
           <input
             className="border border-gray-300 p-3 pr-12 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition w-full"
@@ -77,30 +83,34 @@ export default function SignIn() {
             id="password"
             value={formData.password}
             onChange={handleFormData}
-            disabled={loading}
+            disabled={state.isLoading}
           />
           <button
             type="button"
             className="absolute right-3 top-1/2 transform -translate-y-1/2 text-sm text-gray-500 hover:text-gray-700"
             onClick={handleShowPassword}
+            disabled={state.isLoading}
           >
             {showPassword ? "Hide" : "Show"}
           </button>
         </div>
         <button
           type="submit"
-          disabled={loading}
+          disabled={state.isLoading}
           className="bg-blue-600 text-white font-semibold py-3 rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
         >
-          {loading ? "Signing In..." : "Sign In"}
+          {state.isLoading ? "Signing In..." : "Sign In"}
         </button>
-        {successMessage !== null && (
+
+        {state.message.text && (
           <p
             className={`text-center mt-4 font-medium ${
-              successMessage ? "text-green-600" : "text-red-600"
+              state.message.type === "success"
+                ? "text-green-600"
+                : "text-red-600"
             }`}
           >
-            {successMessage ? "Login successful!" : "Wrong Email or Password!"}
+            {state.message.text}
           </p>
         )}
       </form>
