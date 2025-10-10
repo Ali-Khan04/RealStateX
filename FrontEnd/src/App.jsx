@@ -7,6 +7,7 @@ import Profile from "./pages/Profile";
 import Header from "./Components/Header";
 import ProtectedRoute from "./Components/ProtectedRoute";
 import NotFound from "./pages/NotFound";
+import CreateListing from "./pages/CreateListings";
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
         <Route path="/signin" element={<SignIn />} />
         <Route path="/signup" element={<SignUp />} />
         <Route path="/about" element={<About />} />
+        <Route path="/create" element={<CreateListing />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/profile" element={<Profile />} />
         </Route>
