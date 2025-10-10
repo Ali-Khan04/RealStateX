@@ -1,41 +1,17 @@
-import User from "../models/userSchema.js";
-import mongoose from "mongoose";
-import { exceptionHandler } from "../utils/exceptionHandler.js";
+import {
+  findUserById,
+  updateUserAvatar,
+  updateUserProfile,
+  deleteUserById,
+} from "../utils/userService.js";
 
-export const updateAvatar = async (req, res, next) => {
+export const updateAvatar = async (req, res) => {
   try {
     const { userId } = req.params;
     const { avatar } = req.body;
 
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "Id is required",
-      });
-    }
+    const user = await findUserById(userId);
 
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid Id format",
-      });
-    }
-
-    if (!avatar || typeof avatar !== "string") {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid image format",
-      });
-    }
-
-    if (!avatar.startsWith("data:image/")) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid image format",
-      });
-    }
-
-    const user = await User.findById(userId);
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -43,8 +19,7 @@ export const updateAvatar = async (req, res, next) => {
       });
     }
 
-    user.avatar = avatar;
-    const savedUser = await user.save();
+    const savedUser = await updateUserAvatar(userId, avatar);
 
     res.status(200).json({
       success: true,
@@ -62,19 +37,11 @@ export const updateAvatar = async (req, res, next) => {
     });
   } catch (err) {
     console.error("Avatar update error:", err);
-    console.error("Error stack:", err.stack);
 
     if (err.name === "ValidationError") {
       return res.status(400).json({
         success: false,
         message: "Validation error: " + err.message,
-      });
-    }
-
-    if (err.name === "CastError") {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid user ID",
       });
     }
 
@@ -86,25 +53,12 @@ export const updateAvatar = async (req, res, next) => {
   }
 };
 
-export const updateUser = async (req, res, next) => {
+export const updateUser = async (req, res) => {
   try {
     const { userId } = req.params;
+    const updateData = req.validatedData;
 
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "User ID is required",
-      });
-    }
-
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid user ID format",
-      });
-    }
-
-    const user = await User.findById(userId);
+    const user = await findUserById(userId);
 
     if (!user) {
       return res.status(404).json({
@@ -113,23 +67,10 @@ export const updateUser = async (req, res, next) => {
       });
     }
 
-    if (user.authProvider === "google" && req.body.email) {
-      delete req.body.email;
-    }
-
-    const allowedFields = ["username", "email", "phone", "bio"];
-    const updateData = {};
-
-    allowedFields.forEach((field) => {
-      if (req.body[field] !== undefined) {
-        updateData[field] = req.body[field];
-      }
-    });
-
-    const updatedUser = await User.findByIdAndUpdate(
+    const updatedUser = await updateUserProfile(
       userId,
-      { $set: updateData },
-      { new: true, runValidators: true }
+      updateData,
+      user.authProvider
     );
 
     res.status(200).json({
@@ -147,19 +88,11 @@ export const updateUser = async (req, res, next) => {
     });
   } catch (err) {
     console.error("Update user error:", err);
-    console.error("Error stack:", err.stack);
 
     if (err.name === "ValidationError") {
       return res.status(400).json({
         success: false,
         message: "Validation error: " + err.message,
-      });
-    }
-
-    if (err.name === "CastError") {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid user ID",
       });
     }
 
@@ -171,34 +104,18 @@ export const updateUser = async (req, res, next) => {
   }
 };
 
-export const deleteProfile = async (req, res, next) => {
+export const deleteProfile = async (req, res) => {
   try {
     const { userId } = req.params;
 
-    if (!userId) {
-      return next(exceptionHandler(400, "User ID is required"));
-    }
+    const result = await deleteUserById(userId);
 
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return next(exceptionHandler(400, "Invalid user ID format"));
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
     }
-
-    // Verify user owns this account (assuming req.userId is set by auth middleware)
-    if (req.userId && req.userId !== userId) {
-      return next(
-        exceptionHandler(
-          401,
-          "Unauthorized: You can only delete your own account"
-        )
-      );
-    }
-
-    const user = await User.findById(userId);
-    if (!user) {
-      return next(exceptionHandler(404, "User not found"));
-    }
-
-    await User.findByIdAndDelete(userId);
 
     res.clearCookie("token", {
       httpOnly: true,
@@ -212,6 +129,11 @@ export const deleteProfile = async (req, res, next) => {
     });
   } catch (error) {
     console.error("Delete profile error:", error);
-    next(exceptionHandler(500, "Server error occurred"));
+
+    res.status(500).json({
+      success: false,
+      message: "Server error occurred",
+      error: error.message,
+    });
   }
 };
